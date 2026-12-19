@@ -11,7 +11,8 @@ window.MmtStorage = (function () {
       notes: {},             // { [qId]: "note text" }
       learnedCards: [],      // [fcId, ...]
       masteredQuestions: [], // [qId, ...]
-      fontSize: "md"         // "sm" | "md" | "lg"
+      fontSize: "md",        // "sm" | "md" | "lg"
+      autoNext: false
     };
   }
 
@@ -125,6 +126,10 @@ window.MmtStorage = (function () {
     return update((s) => { s.fontSize = sz; });
   }
 
+  function setAutoNext(enabled) {
+    return update((s) => { s.autoNext = Boolean(enabled); });
+  }
+
   function exportJson() {
     const state = load();
     const payload = {
@@ -161,6 +166,7 @@ window.MmtStorage = (function () {
       if (Array.isArray(src.masteredQuestions)) next.masteredQuestions = src.masteredQuestions;
       if (src.draft && typeof src.draft === "object") next.draft = src.draft;
       if (["sm", "md", "lg"].includes(src.fontSize)) next.fontSize = src.fontSize;
+      if (typeof src.autoNext === "boolean") next.autoNext = src.autoNext;
       save(next);
       return { ok: true, message: "Đã khôi phục dữ liệu học tập thành công!" };
     } catch (_) {
@@ -187,6 +193,7 @@ window.MmtStorage = (function () {
     toggleLearnedCard,
     resetLearnedCards,
     setFontSize,
+    setAutoNext,
     exportJson,
     importJson,
     clearAll

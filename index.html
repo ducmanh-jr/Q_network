@@ -22,10 +22,10 @@
             </div>
           </div>
           <nav class="dash-actions" aria-label="Điều hướng chính">
-            <button id="btn-open-flashcards" class="btn btn-outline" type="button">Flashcard (<span id="fc-badge-count">50</span>)</button>
+            <button id="btn-open-flashcards" class="btn btn-outline" type="button"><span>Flashcard (<span id="fc-badge-count">50</span>)</span></button>
             <button id="btn-open-theory" class="btn btn-outline" type="button">Lý thuyết</button>
-            <button id="btn-open-traps" class="btn btn-outline" type="button">Bẫy thi (<span id="trap-badge-count">0</span>)</button>
-            <button id="btn-open-mistakes" class="btn btn-outline" type="button">Sổ tay (<span id="mistake-count-badge">0</span>)</button>
+            <button id="btn-open-traps" class="btn btn-outline" type="button"><span>Bẫy thi (<span id="trap-badge-count">0</span>)</span></button>
+            <button id="btn-open-mistakes" class="btn btn-outline" type="button"><span>Sổ tay (<span id="mistake-count-badge">0</span>)</span></button>
           </nav>
         </div>
       </header>
@@ -68,7 +68,7 @@
         <section class="dash-footer-bar" aria-label="Thống kê và công cụ">
           <div class="dash-footer-left">
             <button id="btn-open-stats" class="btn btn-outline btn-sm" type="button">
-              Tiến độ chương &amp; Lịch sử (<span id="history-count-label">0 lượt</span>)
+              <span>Tiến độ &amp; Lịch sử (<span id="history-count-label">0 lượt</span>)</span>
             </button>
             <button id="btn-open-docs" class="btn btn-outline btn-sm" type="button">
               Tài liệu PDF (5 chương)
@@ -116,6 +116,7 @@
         <section class="pane-left" id="pane-left">
           <div class="viewer-toolbar">
             <div id="exam-lock-notice" class="exam-lock-notice hidden">&#128274; Phòng thi thật — Đã ẩn tìm kiếm, đáp án &amp; tài liệu cho đến khi nộp bài</div>
+            <button id="btn-toggle-ws-filters" class="btn btn-outline btn-xs mobile-only" type="button" aria-expanded="false">Tìm &amp; Lọc</button>
             <div class="toolbar-group toolbar-search-group">
               <input id="ws-search-input" type="search" class="search-input" placeholder="Tìm nhanh (vd: subnet, dijkstra, csma/cd, port 80, C3-10)..." />
               <select id="ws-chapter-filter" class="select-xs" title="Lọc theo chương">
@@ -129,6 +130,7 @@
             </div>
             <div class="toolbar-group">
               <button id="btn-ws-trap-filter" class="btn btn-outline btn-xs" type="button" title="Chỉ hiện câu có bẫy dễ nhầm">Câu bẫy</button>
+              <button id="btn-ws-autonext" class="btn btn-outline btn-xs" type="button" title="Tự động chuyển sang câu tiếp theo sau khi chọn đáp án">Tự chuyển</button>
               <select id="ws-font-size" class="select-xs" title="Cỡ chữ câu hỏi">
                 <option value="sm">A-</option>
                 <option value="md" selected>A</option>
@@ -143,12 +145,13 @@
           </div>
 
           <div class="viewer-body">
+            <div id="swipe-hint-pill" class="swipe-hint-pill hidden" aria-hidden="true"></div>
             <div id="question-scroll" class="question-scroll">
               <div id="question-card-wrap" class="question-card-wrap font-md"></div>
             </div>
 
             <div id="floating-q-nav" class="floating-q-nav" aria-label="Điều hướng câu hỏi">
-              <button id="btn-prev-q" class="btn btn-outline btn-sm" type="button" title="Câu trước (←)">&lsaquo;</button>
+              <button id="btn-prev-q" class="btn btn-outline btn-sm" type="button" title="Câu trước (←)">&lsaquo; Trước</button>
               <span id="toolbar-q-label" class="floating-q-label"><strong>Câu 1 / 1</strong></span>
               <button id="btn-next-q" class="btn btn-primary btn-sm" type="button" title="Câu tiếp (→)">Tiếp &rsaquo;</button>
             </div>
@@ -174,11 +177,14 @@
         <!-- RIGHT PANE: COMPACT OMR NAVIGATOR / MOBILE BOTTOM SHEET -->
         <aside id="pane-right" class="pane-right">
           <div class="omr-drawer-head mobile-only">
-            <div class="omr-drawer-title">
-              <strong>Danh sách câu hỏi</strong>
-              <span id="omr-drawer-stats" class="badge">0/0</span>
+            <div class="sheet-handle" aria-hidden="true"></div>
+            <div class="omr-drawer-head-row">
+              <div class="omr-drawer-title">
+                <strong>Danh sách câu hỏi</strong>
+                <span id="omr-drawer-stats" class="badge">0/0</span>
+              </div>
+              <button id="btn-close-omr-drawer" class="btn btn-outline btn-xs" type="button">Đóng &times;</button>
             </div>
-            <button id="btn-close-omr-drawer" class="btn btn-outline btn-xs" type="button">Đóng &times;</button>
           </div>
 
           <div class="omr-legend">
@@ -213,19 +219,18 @@
         </aside>
       </div>
 
-      <!-- MOBILE BOTTOM QUICK ANSWER BAR -->
+      <!-- MOBILE BOTTOM NAVIGATION BAR (SINGLE CRISP ROW) -->
       <div id="mobile-bottom-bar" class="mobile-bottom-bar mobile-only">
-        <div class="mobile-quick-row">
-          <button id="btn-mobile-q-prev" class="btn btn-outline mobile-q-step" type="button" title="Câu trước">&lsaquo;</button>
-          <span id="mobile-current-q-label" class="mobile-q-label">1</span>
-          <div id="mobile-quick-opts" class="mobile-quick-opts"></div>
+        <div class="mobile-nav-row">
+          <button id="btn-mobile-q-prev" class="btn btn-outline mobile-nav-btn" type="button">&lsaquo; Trước</button>
+          <button id="btn-open-omr-drawer" class="btn btn-outline mobile-drawer-trigger" type="button">
+            <span id="mobile-current-q-label" class="mobile-q-label">Câu 1</span>
+            <span class="mobile-drawer-sep">·</span>
+            <strong id="mobile-drawer-progress">0/0</strong>
+          </button>
           <button id="btn-mobile-q-flag" class="btn btn-outline mobile-q-flag" type="button" title="Cắm cờ">⚑</button>
-          <button id="btn-mobile-q-next" class="btn btn-outline mobile-q-step" type="button" title="Câu sau">&rsaquo;</button>
+          <button id="btn-mobile-q-next" class="btn btn-primary mobile-nav-btn" type="button">Tiếp &rsaquo;</button>
         </div>
-        <button id="btn-open-omr-drawer" class="btn btn-outline mobile-drawer-trigger" type="button">
-          <span>Danh sách câu hỏi</span>
-          <strong id="mobile-drawer-progress">0/0</strong>
-        </button>
       </div>
     </div>
 
@@ -263,7 +268,7 @@
                 <div class="fc-topic" id="fc-topic">Chương 1</div>
                 <div class="fc-word" id="fc-front-text">Khái niệm</div>
                 <div class="fc-meta" id="fc-hint-text"></div>
-                <div class="fc-hint">Bấm vào thẻ (hoặc nhấn Space) để lật 3D xem đáp án chuẩn bài giảng</div>
+                <div class="fc-hint">Bấm để lật 3D · Vuốt trái/phải đổi thẻ</div>
               </div>
               <div id="fc-back-face" class="flashcard-face flashcard-back">
                 <div class="fc-topic" id="fc-back-topic">Đáp án chuẩn</div>

@@ -67,6 +67,8 @@
   let lastNavDir = "pop";
   let lastFeedback = null;
   let pendingConfirmAction = null;
+  let autoNextTimer = null;
+  let suppressFcClickUntil = 0;
 
   // Flashcard state
   let fcDeck = [];
@@ -132,7 +134,32 @@
     toastHandle = setTimeout(() => el.classList.add("hidden"), 2400);
   }
 
+  function haptic(pattern) {
+    try {
+      if (navigator && typeof navigator.vibrate === "function") {
+        navigator.vibrate(pattern);
+      }
+    } catch (_) {}
+  }
+
+  function clearAutoNext() {
+    if (autoNextTimer) {
+      clearTimeout(autoNextTimer);
+      autoNextTimer = null;
+    }
+  }
+
+  function syncAutoNextBtn() {
+    const btn = $("btn-ws-autonext");
+    if (!btn) return;
+    const on = Boolean(Storage.load().autoNext);
+    btn.classList.toggle("is-active-auto", on);
+    btn.textContent = on ? "Tự chuyển: Bật" : "Tự chuyển";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
   function switchView(viewId) {
+    clearAutoNext();
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
     $(viewId).classList.add("active");
     if (viewId !== "view-exam") {
@@ -593,6 +620,11 @@
     $("exam-time-bar").classList.toggle("hidden", !isExam);
     $("btn-exam-fullscreen").classList.toggle("hidden", !isExam);
     $("exam-lock-notice").classList.toggle("hidden", !isExam);
+    const autoBtn = $("btn-ws-autonext");
+    if (autoBtn) {
+      autoBtn.classList.toggle("hidden", !(isExam || session.mode === "practice"));
+      syncAutoNextBtn();
+    }
 
     const streakEl = $("streak-badge");
     if (streakEl) {
@@ -626,8 +658,19 @@
     }
   }
 
+  function resetMobileFilterToggle() {
+    const tb = document.querySelector(".viewer-toolbar");
+    const btn = $("btn-toggle-ws-filters");
+    if (tb) tb.classList.remove("filters-open");
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("is-active-filter");
+    }
+  }
+
   function openWorkspace() {
     switchView("view-exam");
+    resetMobileFilterToggle();
     syncWorkspaceChrome();
     syncMobileOmrA11y();
     if (session.mode === "exam") startTimer();
@@ -702,7 +745,7 @@
       $("btn-prev-q").disabled = true;
       $("btn-next-q").disabled = true;
       $("page-exp-drawer").classList.add("hidden");
-      $("mobile-quick-opts").innerHTML = "";
+      if ($("mobile-quick-opts")) $("mobile-quick-opts").innerHTML = "";
       renderOmr(filteredIds);
       return;
     }
@@ -834,7 +877,9 @@
     const q = Q_MAP[qId];
     if (!q) return;
 
+    clearAutoNext();
     session.answers[qId] = origKey;
+    const autoOn = Boolean(Storage.load().autoNext);
     if (session.mode === "practice") {
       const isCorrect = origKey === q.correctKey;
       const firstTry = !session.gradedOnce || !session.gradedOnce[qId];
@@ -844,12 +889,37 @@
       if (isCorrect) {
         Storage.markMastered(qId);
         if (firstTry) session.streak = (session.streak || 0) + 1;
+        haptic([15, 28, 18]);
       } else {
         Storage.recordMistake(qId);
         session.streak = 0;
+        haptic([35, 25, 35]);
       }
       lastFeedback = { qId, origKey, isCorrect };
       session.drawerOpen = true;
+
+      if (autoOn && isCorrect) {
+        autoNextTimer = setTimeout(() => {
+          autoNextTimer = null;
+          if (!session || session.mode !== "practice") return;
+          const ids = getFilteredIds(session);
+          if (ids[session.currentIndex] === qId && session.currentIndex < ids.length - 1) {
+            stepQuestion(1);
+          }
+        }, 720);
+      }
+    } else if (session.mode === "exam") {
+      haptic(12);
+      if (autoOn) {
+        autoNextTimer = setTimeout(() => {
+          autoNextTimer = null;
+          if (!session || session.mode !== "exam") return;
+          const ids = getFilteredIds(session);
+          if (ids[session.currentIndex] === qId && session.currentIndex < ids.length - 1) {
+            stepQuestion(1);
+          }
+        }, 280);
+      }
     }
     lastNavDir = "none";
     persistDraft();
@@ -963,12 +1033,13 @@
 
   function renderMobileQuickBar(q, qId, isFlagged, showSolution) {
     const filteredIds = getFilteredIds(session);
-    $("mobile-current-q-label").textContent = `${session.currentIndex + 1}`;
+    $("mobile-current-q-label").textContent = `Câu ${session.currentIndex + 1}`;
     $("btn-mobile-q-prev").disabled = session.currentIndex <= 0;
     $("btn-mobile-q-next").disabled = session.currentIndex >= filteredIds.length - 1;
     $("btn-mobile-q-flag").classList.toggle("flagged", isFlagged);
 
     const optsEl = $("mobile-quick-opts");
+    if (!optsEl) return;
     const opts = getOrderedOptions(q, session);
     const userOrig = session.answers[qId];
     optsEl.innerHTML = opts.map((op) => {
@@ -996,11 +1067,13 @@
     $("ws-search-input").value = "";
     $("ws-chapter-filter").value = "all";
     $("btn-ws-trap-filter").classList.remove("is-active-filter");
+    resetMobileFilterToggle();
     renderWorkspace();
   }
 
   function stepQuestion(delta) {
     if (!session) return;
+    clearAutoNext();
     const ids = getFilteredIds(session);
     if (!ids.length) return;
     const next = Math.max(0, Math.min(ids.length - 1, session.currentIndex + delta));
@@ -1034,6 +1107,7 @@
 
   function submitSession() {
     if (!session) return;
+    clearAutoNext();
     stopTimer();
     const total = session.questionIds.length;
     let correct = 0;
@@ -1714,6 +1788,25 @@
       session.currentIndex = 0;
       renderWorkspace();
     });
+    const toggleFiltersBtn = $("btn-toggle-ws-filters");
+    if (toggleFiltersBtn) {
+      toggleFiltersBtn.addEventListener("click", () => {
+        const tb = document.querySelector(".viewer-toolbar");
+        if (!tb) return;
+        const open = tb.classList.toggle("filters-open");
+        toggleFiltersBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        toggleFiltersBtn.classList.toggle("is-active-filter", open);
+        if (open) setTimeout(() => $("ws-search-input").focus(), 40);
+      });
+    }
+    $("btn-ws-autonext").addEventListener("click", () => {
+      const next = !Boolean(Storage.load().autoNext);
+      Storage.setAutoNext(next);
+      syncAutoNextBtn();
+      clearAutoNext();
+      showToast(next ? "Đã bật tự chuyển câu (thi thử & khi làm đúng)." : "Đã tắt tự chuyển câu.");
+      haptic(10);
+    });
     $("btn-clear-ws-filters").addEventListener("click", clearWsFilters);
     $("ws-font-size").addEventListener("change", (e) => {
       Storage.setFontSize(e.target.value);
@@ -1780,7 +1873,12 @@
       buildFlashcardDeck(false);
       showToast("Đã đặt lại trạng thái thẻ đã thuộc.");
     });
-    const doFlip = () => { if (!fcDeck.length) return; fcFlipped = !fcFlipped; renderFlashcard(); };
+    const doFlip = () => {
+      if (!fcDeck.length || Date.now() < suppressFcClickUntil) return;
+      fcFlipped = !fcFlipped;
+      haptic(10);
+      renderFlashcard();
+    };
     $("flashcard").addEventListener("click", doFlip);
     $("flashcard").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); doFlip(); }
@@ -1901,12 +1999,212 @@
     });
   }
 
+  // ==================== TOUCH SWIPE GESTURES ====================
+  function initTouchGestures() {
+    const anyModalOpen = () =>
+      ["modal-real-exam", "modal-doc", "modal-stats", "modal-confirm", "modal-note", "modal-builder", "modal-result"]
+        .some((id) => !$(id).classList.contains("hidden"));
+
+    // 1. Swipe left/right on Question card to switch questions
+    const qScroll = $("question-scroll");
+    const hintPill = $("swipe-hint-pill");
+    if (qScroll) {
+      let sx = 0, sy = 0, st = 0, tracking = false, locked = false;
+      const getCard = () => qScroll.querySelector(".question-card");
+      const resetSwipe = () => {
+        const card = getCard();
+        if (card) {
+          card.style.transition = "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)";
+          card.style.transform = "";
+          setTimeout(() => { if (card.style) card.style.transition = ""; }, 220);
+        }
+        if (hintPill) hintPill.classList.add("hidden");
+        tracking = false;
+        locked = false;
+      };
+
+      qScroll.addEventListener("touchstart", (e) => {
+        if (!session || anyModalOpen() || e.touches.length !== 1) return;
+        if (e.target && e.target.closest("input, textarea, select")) return;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        st = Date.now();
+        tracking = true;
+        locked = false;
+      }, { passive: true });
+
+      qScroll.addEventListener("touchmove", (e) => {
+        if (!tracking || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - sx;
+        const dy = e.touches[0].clientY - sy;
+        if (!locked) {
+          if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+            tracking = false;
+            return;
+          }
+          if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+            locked = true;
+          } else {
+            return;
+          }
+        }
+        const ids = getFilteredIds(session);
+        const canPrev = session.currentIndex > 0;
+        const canNext = session.currentIndex < ids.length - 1;
+        const allowed = (dx > 0 && canPrev) || (dx < 0 && canNext);
+        const clamped = Math.max(-68, Math.min(68, allowed ? dx * 0.65 : dx * 0.2));
+        const card = getCard();
+        if (card) {
+          card.style.transition = "none";
+          card.style.transform = `translateX(${clamped.toFixed(1)}px)`;
+        }
+        if (hintPill) {
+          if (dx < -28 && canNext) {
+            hintPill.textContent = "Câu tiếp ›";
+            hintPill.classList.remove("hidden");
+          } else if (dx > 28 && canPrev) {
+            hintPill.textContent = "‹ Câu trước";
+            hintPill.classList.remove("hidden");
+          } else {
+            hintPill.classList.add("hidden");
+          }
+        }
+      }, { passive: true });
+
+      qScroll.addEventListener("touchend", (e) => {
+        if (!tracking || !e.changedTouches || !e.changedTouches.length) {
+          if (locked) resetSwipe();
+          return;
+        }
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        const dt = Date.now() - st;
+        const wasLocked = locked;
+        resetSwipe();
+        if (!wasLocked && !(Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5)) return;
+        const fast = Math.abs(dx) >= 34 && dt < 240;
+        if (Math.abs(dx) >= 54 || fast) {
+          if (dx < 0) {
+            haptic(10);
+            stepQuestion(1);
+          } else {
+            haptic(10);
+            stepQuestion(-1);
+          }
+        }
+      }, { passive: true });
+      qScroll.addEventListener("touchcancel", resetSwipe, { passive: true });
+    }
+
+    // 2. Swipe left/right to navigate 3D Flashcards; swipe up to mark learned
+    const fcEl = $("flashcard");
+    if (fcEl) {
+      let fx0 = 0, fy0 = 0, fActive = false;
+      fcEl.addEventListener("touchstart", (e) => {
+        if (!fcDeck.length || e.touches.length !== 1) return;
+        fx0 = e.touches[0].clientX;
+        fy0 = e.touches[0].clientY;
+        fActive = true;
+      }, { passive: true });
+      fcEl.addEventListener("touchend", (e) => {
+        if (!fActive || !e.changedTouches || !e.changedTouches.length) return;
+        fActive = false;
+        const dx = e.changedTouches[0].clientX - fx0;
+        const dy = e.changedTouches[0].clientY - fy0;
+        if (Math.abs(dx) >= 52 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          suppressFcClickUntil = Date.now() + 320;
+          if (dx < 0 && fcIndex < fcDeck.length - 1) {
+            fcIndex++;
+            fcFlipped = false;
+            lastFcNavDir = "next";
+            haptic(10);
+            renderFlashcard();
+          } else if (dx > 0 && fcIndex > 0) {
+            fcIndex--;
+            fcFlipped = false;
+            lastFcNavDir = "prev";
+            haptic(10);
+            renderFlashcard();
+          }
+        } else if (dy <= -65 && Math.abs(dy) > Math.abs(dx) * 1.4 && fcDeck.length) {
+          suppressFcClickUntil = Date.now() + 320;
+          const isL = Storage.toggleLearnedCard(fcDeck[fcIndex].id);
+          if (isL && Fx) {
+            Fx.burstSparkles($("btn-fc-learned"), "green");
+            Fx.floatPopup($("btn-fc-learned"), "✓ Đã thuộc!", "green");
+          }
+          haptic([15, 28, 18]);
+          showToast(isL ? "Đã đánh dấu đã thuộc!" : "Đã bỏ đánh dấu đã thuộc.");
+          renderFlashcard();
+        }
+      }, { passive: true });
+    }
+
+    // 3. Swipe down on OMR bottom sheet to close
+    const paneRight = $("pane-right");
+    const omrList = $("omr-list");
+    if (paneRight) {
+      let oy0 = 0, ox0 = 0, oActive = false;
+      paneRight.addEventListener("touchstart", (e) => {
+        if (window.innerWidth > 960 || !paneRight.classList.contains("open") || e.touches.length !== 1) return;
+        const onHead = e.target && e.target.closest(".omr-drawer-head, .omr-legend");
+        const atTop = omrList && omrList.scrollTop <= 0;
+        if (!onHead && !atTop) return;
+        ox0 = e.touches[0].clientX;
+        oy0 = e.touches[0].clientY;
+        oActive = true;
+      }, { passive: true });
+      paneRight.addEventListener("touchend", (e) => {
+        if (!oActive || !e.changedTouches || !e.changedTouches.length) return;
+        oActive = false;
+        const dx = e.changedTouches[0].clientX - ox0;
+        const dy = e.changedTouches[0].clientY - oy0;
+        if (dy >= 65 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+          haptic(10);
+          closeMobileOmr();
+        }
+      }, { passive: true });
+    }
+
+    // 4. Swipe left/right on slide text viewer to flip pages
+    const docText = $("doc-text-wrap");
+    if (docText) {
+      let dx0 = 0, dy0 = 0, dActive = false;
+      docText.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        dx0 = e.touches[0].clientX;
+        dy0 = e.touches[0].clientY;
+        dActive = true;
+      }, { passive: true });
+      docText.addEventListener("touchend", (e) => {
+        if (!dActive || !e.changedTouches || !e.changedTouches.length) return;
+        dActive = false;
+        const dx = e.changedTouches[0].clientX - dx0;
+        const dy = e.changedTouches[0].clientY - dy0;
+        if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          const info = SLIDES[docState.chapter];
+          if (dx < 0 && info && docState.page < info.total) {
+            docState.page += 1;
+            haptic(10);
+            renderDocViewer();
+          } else if (dx > 0 && docState.page > 1) {
+            docState.page -= 1;
+            haptic(10);
+            renderDocViewer();
+          }
+        }
+      }, { passive: true });
+    }
+  }
+
   // ==================== INIT ====================
   bindEvents();
+  initTouchGestures();
   if (Fx) {
     Fx.initGlobalRipple();
     Fx.initHeroCanvas("hero-fx-canvas");
   }
   syncMobileOmrA11y();
+  syncAutoNextBtn();
   renderDashboard();
 })();
