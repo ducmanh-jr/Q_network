@@ -2,7 +2,9 @@
 (function () {
   "use strict";
 
-  const ALL_QUESTIONS = window.MMT_QUESTIONS || [];
+  const BANK_QUESTIONS = window.MMT_QUESTIONS || [];
+  const MOCK_09_QUESTIONS = window.MMT_MOCK_09 || [];
+  const ALL_QUESTIONS = [...BANK_QUESTIONS, ...MOCK_09_QUESTIONS];
   const Q_MAP = Object.fromEntries(ALL_QUESTIONS.map((q) => [q.id, q]));
   const FLASHCARDS = window.MMT_FLASHCARDS || [];
   const THEORY = window.MMT_THEORY || [];
@@ -41,6 +43,12 @@
       title: "Chương 5 — Tầng Liên kết dữ liệu",
       sub: "MAC, CRC, CSMA/CD, Switch, ARP, Ethernet, VLAN & WLAN",
       examMinutes: 30
+    },
+    {
+      key: "EX09",
+      title: "Đề thi mẫu MMT 09",
+      sub: "50 câu đề thi mẫu tổng hợp (tách riêng)",
+      examMinutes: 50
     }
   ];
 
@@ -367,10 +375,10 @@
       $("resume-banner").classList.add("hidden");
     }
 
-    // Chapter cards (5 balanced cards: 2+2+1 full-width)
+    // Chapter & Mock Exam cards (6 balanced cards: 3x2)
     const container = $("test-cards-container");
     container.innerHTML = DECKS.map((d, idx) => {
-      const qs = ALL_QUESTIONS.filter((q) => q.chapter === d.key);
+      const qs = getDeckQuestions(d.key);
       const dMastered = qs.filter((q) => st.masteredQuestions.includes(q.id)).length;
       const dMistakes = qs.filter((q) => st.mistakes[q.id]).length;
       const dCalc = qs.filter((q) => q.category === "calc").length;
@@ -517,14 +525,20 @@
     showToast("Đã khôi phục bài làm dở!");
   }
 
+  function getDeckQuestions(deckKey) {
+    if (deckKey === "EX09") return MOCK_09_QUESTIONS;
+    if (deckKey === "all") return BANK_QUESTIONS;
+    return BANK_QUESTIONS.filter((q) => q.chapter === deckKey);
+  }
+
   function startDeck(deckKey, mode) {
     const isExam = mode === "exam";
     if (deckKey === "all") {
       startSession({
         mode,
-        title: `Toàn bộ ngân hàng Mạng máy tính (${ALL_QUESTIONS.length} câu)`,
+        title: `Toàn bộ ngân hàng Mạng máy tính (${BANK_QUESTIONS.length} câu)`,
         deckKey: "all",
-        questionIds: ALL_QUESTIONS.map((q) => q.id),
+        questionIds: BANK_QUESTIONS.map((q) => q.id),
         minutes: 120,
         shuffleQ: isExam,
         shuffleOpt: isExam
@@ -532,7 +546,7 @@
       return;
     }
     const deck = DECKS.find((d) => d.key === deckKey);
-    const qs = ALL_QUESTIONS.filter((q) => q.chapter === deckKey);
+    const qs = getDeckQuestions(deckKey);
     startSession({
       mode,
       title: deck ? deck.title : deckKey,
@@ -552,7 +566,7 @@
       const label = presetKey === "std40" ? "Đề chuẩn (40 câu)" : "Đề nâng cao (60 câu)";
       const picked = [];
       chapters.forEach((ch) => {
-        const pool = shuffleArr(ALL_QUESTIONS.filter((q) => q.chapter === ch));
+        const pool = shuffleArr(BANK_QUESTIONS.filter((q) => q.chapter === ch));
         picked.push(...pool.slice(0, perCh).map((q) => q.id));
       });
       startSession({
@@ -569,24 +583,24 @@
     if (presetKey === "full250") {
       startSession({
         mode: "exam",
-        title: `Thi thật Tổng lực Toàn môn (${ALL_QUESTIONS.length} câu)`,
+        title: `Thi thật Tổng lực Toàn môn (${BANK_QUESTIONS.length} câu)`,
         deckKey: "full250",
-        questionIds: ALL_QUESTIONS.map((q) => q.id),
+        questionIds: BANK_QUESTIONS.map((q) => q.id),
         minutes: 120,
         shuffleQ: true,
         shuffleOpt: true
       });
       return;
     }
-    if (chapters.includes(presetKey)) {
+    if (chapters.includes(presetKey) || presetKey === "EX09") {
       const deck = DECKS.find((d) => d.key === presetKey);
-      const qs = ALL_QUESTIONS.filter((q) => q.chapter === presetKey);
+      const qs = getDeckQuestions(presetKey);
       startSession({
         mode: "exam",
         title: `Thi thật ${deck ? deck.title : presetKey} (${qs.length} câu)`,
         deckKey: `real_${presetKey}`,
         questionIds: qs.map((q) => q.id),
-        minutes: 35,
+        minutes: deck ? deck.examMinutes : 35,
         shuffleQ: true,
         shuffleOpt: true
       });
